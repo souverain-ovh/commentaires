@@ -2,7 +2,7 @@
 
 [🇫🇷 Français](INSTALLATION.md) | 🇬🇧 English
 
-# Install Souverain.ovh Commentaires 0.2.2
+# Install Souverain.ovh Commentaires 0.2.3
 
 The examples use `https://example.com` and `/_commentaires`. Replace them with your public origin and path. The archive directly contains the `_commentaires` folder to copy. The module works with HTML pages, static websites, or a CMS: the steps below do not depend on any particular publishing tool.
 

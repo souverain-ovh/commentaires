@@ -282,7 +282,7 @@ try {
     mkdir($module . '/mastodon', 0700, true);
     mkdir($sessions, 0700);
 
-    foreach (['lib.php', 'securite.php', 'mastodon/me.php'] as $file) {
+    foreach (['lib.php', 'securite.php', 'mastodon/me.php', 'mastodon/logout.php'] as $file) {
         copy($sourceRoot . $file, $module . '/' . $file);
     }
 
@@ -337,15 +337,20 @@ try {
         throw new RuntimeException('Local HTTP server unavailable.');
     }
 
-    $request = static function (string $cookie = '') use ($address): array {
+    $request = static function (
+        string $cookie = '',
+        string $endpoint = 'me.php',
+        string $method = 'GET',
+        string $extraHeaders = ''
+    ) use ($address): array {
         $socket = stream_socket_client('tcp://' . $address);
         stream_set_timeout($socket, 5);
 
         fwrite($socket,
-            "GET /_commentaires/mastodon/me.php HTTP/1.0\r\n" .
+            "$method /_commentaires/mastodon/$endpoint HTTP/1.0\r\n" .
             "Host: localhost\r\n" .
             ($cookie === '' ? '' : "Cookie: $cookie\r\n") .
-            "Connection: close\r\n\r\n"
+            $extraHeaders . "Connection: close\r\n\r\n"
         );
 
         $raw = stream_get_contents($socket);
@@ -394,6 +399,103 @@ try {
 
     verify(json_decode($body, true) === ['ok' => true, 'connected' => false],
         'Pending OAuth session response changed.');
+
+    /* Logout must destroy the session and expire its cookie. */
+    $authCookie = fc_session_name() . '=' . $sid;
+    $validHeaders =
+        "X-Federated-Comments-Request: 1\r\n" .
+        "Origin: https://example.com\r\n" .
+        "Sec-Fetch-Site: same-origin\r\n";
+
+    foreach ([
+        ['GET', $validHeaders, 405],
+        ['POST', '', 403],
+        ['POST', str_replace('https://example.com',
+            'https://other.example', $validHeaders), 403],
+        ['POST', str_replace('same-origin',
+            'cross-site', $validHeaders), 403]
+    ] as [$method, $requestHeaders, $expected]) {
+        [$headers, $body] = $request(
+            $authCookie, 'logout.php', $method, $requestHeaders
+        );
+
+        verify(str_starts_with($headers, "HTTP/1.1 $expected") ||
+            str_starts_with($headers, "HTTP/1.0 $expected"),
+            'Unauthorized logout request accepted.');
+
+        verify(!preg_match('/^Set-Cookie:/mi', $headers) &&
+            file_get_contents($sessionFile) === $payload,
+            'Rejected logout modified the session.');
+    }
+
+    $expiredCookie = static function (string $headers): bool {
+        preg_match_all('/^Set-Cookie:\s*([^\r\n]+)/mi',
+            $headers, $matches);
+
+        if (!$matches[1]) {
+            return false;
+        }
+
+        $cookie = end($matches[1]);
+
+        return str_starts_with($cookie, fc_session_name() . '=') &&
+            stripos($cookie, 'Max-Age=0') !== false &&
+            stripos($cookie, 'path=' . fc_cookie_path()) !== false &&
+            stripos($cookie, '; secure') !== false &&
+            stripos($cookie, '; HttpOnly') !== false &&
+            stripos($cookie, 'SameSite=Lax') !== false;
+    };
+
+    [$headers, $body] = $request(
+        $authCookie, 'logout.php', 'POST', $validHeaders
+    );
+
+    verify(json_decode($body, true) ===
+        ['ok' => true, 'connected' => false],
+        'Logout response changed.');
+
+    verify($expiredCookie($headers),
+        'Logout did not expire the session cookie.');
+
+    verify(glob($sessions . '/sess_*') === [],
+        'Logout did not destroy the server session.');
+
+    [$headers, $body] = $request();
+
+    verify(!preg_match('/^Set-Cookie:/mi', $headers) &&
+        json_decode($body, true) ===
+        ['ok' => true, 'connected' => false],
+        'Navigation after logout recreated a cookie.');
+
+    verify(glob($sessions . '/sess_*') === [],
+        'Navigation after logout recreated a session.');
+
+    [$headers, $body] = $request(
+        '', 'logout.php', 'POST', $validHeaders
+    );
+
+    verify(!preg_match('/^Set-Cookie:/mi', $headers) &&
+        json_decode($body, true) ===
+        ['ok' => true, 'connected' => false],
+        'Repeated logout created a cookie.');
+
+    verify(glob($sessions . '/sess_*') === [],
+        'Repeated logout created a session.');
+
+    [$headers, $body] = $request(
+        $authCookie, 'logout.php', 'POST', $validHeaders
+    );
+
+    verify(json_decode($body, true) ===
+        ['ok' => true, 'connected' => false],
+        'Logout with stale cookie failed.');
+
+    verify($expiredCookie($headers),
+        'Stale cookie was not expired.');
+
+    verify(glob($sessions . '/sess_*') === [],
+        'Stale cookie left a server session.');
+
 
 } finally {
     if (is_resource($server)) {

@@ -19,10 +19,10 @@ The `integration/article.css` stylesheet formats this example page only. On your
 1. Copy the resource links into your page, replacing the origin and path with those from `config.php`:
 
    ```html
-   <link rel="stylesheet" href="https://example.com/_commentaires/commentaires.css?v=0.2.2">
+   <link rel="stylesheet" href="https://example.com/_commentaires/commentaires.css?v=0.2.3">
    <script src="https://example.com/_commentaires/config-public.php" defer></script>
-   <script src="https://example.com/_commentaires/atproto-oauth.js?v=0.2.2" defer></script>
-   <script src="https://example.com/_commentaires/commentaires.js?v=0.2.2" defer></script>
+   <script src="https://example.com/_commentaires/atproto-oauth.js?v=0.2.3" defer></script>
+   <script src="https://example.com/_commentaires/commentaires.js?v=0.2.3" defer></script>
    ```
 
 2. Copy **the entire `id="discussion"` section** from the example, including its subsections, fields, and buttons, below your article. Keep the internal identifiers unchanged. An empty container is not sufficient: the JavaScript expects the full DOM structure.

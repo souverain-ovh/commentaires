@@ -5,7 +5,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../lib.php';
 
-function startSecureSession(): void
+function startSecureSession(): bool
 {
     ini_set('display_errors', '0');
     ini_set('log_errors', '1');
@@ -23,7 +23,7 @@ function startSecureSession(): void
         'samesite' => 'Lax'
     ]);
 
-    session_start();
+    return session_start();
 }
 
 
@@ -36,7 +36,6 @@ function sendSecurityHeaders(): void
 }
 
 
-startSecureSession();
 sendSecurityHeaders();
 
 
@@ -124,12 +123,33 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 requireSameOriginAjax();
 
-unset(
-    $_SESSION['mastodon_auth'],
-    $_SESSION['mastodon_oauth']
-);
+$cookieName = fc_session_name();
+$sessionCookie = $_COOKIE[$cookieName] ?? null;
 
-session_regenerate_id(true);
+if (is_string($sessionCookie) && $sessionCookie !== '') {
+    if (!startSecureSession()) {
+        respond(['ok' => false, 'error' => 'Session unavailable.'], 500);
+    }
+
+    sendSecurityHeaders();
+    $params = session_get_cookie_params();
+    $_SESSION = [];
+
+    if (!session_destroy()) {
+        respond(['ok' => false, 'error' => 'Session destruction failed.'], 500);
+    }
+
+    if (!setcookie($cookieName, '', [
+        'expires' => time() - 3600,
+        'path' => $params['path'],
+        'domain' => $params['domain'],
+        'secure' => $params['secure'],
+        'httponly' => $params['httponly'],
+        'samesite' => $params['samesite']
+    ])) {
+        respond(['ok' => false, 'error' => 'Cookie deletion failed.'], 500);
+    }
+}
 
 respond([
     'ok' => true,

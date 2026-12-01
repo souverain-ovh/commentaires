@@ -1,6 +1,6 @@
 {
   "name": "souverain-federated-comments",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "description": "Commentaires Mastodon et ATProto pour sites statiques ou classiques",
   "license": "SEE LICENSE IN LICENSE",

@@ -32,7 +32,7 @@ const notices = [
     "==========================================",
     "",
     "Ces textes proviennent des paquets npm utilisés pour construire le bundle.",
-    "Ils conservent leurs propres licences ; la licence 0BSD du projet ne les remplace pas.",
+    "Ils conservent leurs propres licences ; la licence ALF du projet ne les remplace pas.",
     "Conserver ce fichier lors de la redistribution du bundle.",
     ""
 ];
