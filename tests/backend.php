@@ -271,4 +271,153 @@ PHP;
     rmdir($temp);
 }
 
+
+/* Anonymous visitors must not create Mastodon sessions. */
+$httpRoot = $fixtureRoot . '/http';
+$module = $httpRoot . '/_commentaires';
+$sessions = $httpRoot . '/sessions';
+$server = null;
+
+try {
+    mkdir($module . '/mastodon', 0700, true);
+    mkdir($sessions, 0700);
+
+    foreach (['lib.php', 'securite.php', 'mastodon/me.php'] as $file) {
+        copy($sourceRoot . $file, $module . '/' . $file);
+    }
+
+    copy($sourceRoot . 'config.example.php', $module . '/config.php');
+
+    $listener = stream_socket_server('tcp://127.0.0.1:0');
+
+    if ($listener === false) {
+        throw new RuntimeException('Cannot allocate local HTTP port.');
+    }
+
+    $address = stream_socket_get_name($listener, false);
+    fclose($listener);
+
+    $server = proc_open([
+        PHP_BINARY,
+        '-d', 'opcache.enable=0',
+        '-d', 'opcache.enable_cli=0',
+        '-d', 'session.auto_start=0',
+        '-d', 'session.use_cookies=1',
+        '-d', 'session.save_handler=files',
+        '-d', 'session.serialize_handler=php',
+        '-d', 'session.gc_probability=0',
+        '-d', 'session.save_path=' . $sessions,
+        '-S', $address,
+        '-t', $httpRoot
+    ], [
+        0 => ['pipe', 'r'],
+        1 => ['file', $httpRoot . '/server.log', 'a'],
+        2 => ['file', $httpRoot . '/server.log', 'a']
+    ], $pipes);
+
+    if (!is_resource($server)) {
+        throw new RuntimeException('Cannot start local HTTP server.');
+    }
+
+    fclose($pipes[0]);
+
+    $ready = false;
+
+    for ($i = 0; $i < 50; $i++) {
+        $socket = @stream_socket_client('tcp://' . $address);
+        if ($socket !== false) {
+            fclose($socket);
+            $ready = true;
+            break;
+        }
+        usleep(100000);
+    }
+
+    if (!$ready) {
+        throw new RuntimeException('Local HTTP server unavailable.');
+    }
+
+    $request = static function (string $cookie = '') use ($address): array {
+        $socket = stream_socket_client('tcp://' . $address);
+        stream_set_timeout($socket, 5);
+
+        fwrite($socket,
+            "GET /_commentaires/mastodon/me.php HTTP/1.0\r\n" .
+            "Host: localhost\r\n" .
+            ($cookie === '' ? '' : "Cookie: $cookie\r\n") .
+            "Connection: close\r\n\r\n"
+        );
+
+        $raw = stream_get_contents($socket);
+        fclose($socket);
+
+        return explode("\r\n\r\n", $raw, 2);
+    };
+
+    [$headers, $body] = $request();
+
+    verify((bool)preg_match('/^HTTP\/1\.[01] 200\b/', $headers),
+        'Anonymous Mastodon request failed.');
+
+    verify(!preg_match('/^Set-Cookie:/mi', $headers),
+        'Anonymous Mastodon request created a cookie.');
+
+    verify(glob($sessions . '/sess_*') === [],
+        'Anonymous Mastodon request created a session.');
+
+    verify(json_decode($body, true) === ['ok' => true, 'connected' => false],
+        'Anonymous Mastodon response changed.');
+
+    $sid = bin2hex(random_bytes(16));
+    $sessionFile = $sessions . '/sess_' . $sid;
+
+    $payload = 'mastodon_oauth|' . serialize([
+        'state' => 'test-state',
+        'created_at' => time()
+    ]);
+
+    file_put_contents($sessionFile, $payload);
+
+    [$headers, $body] = $request(fc_session_name() . '=' . $sid);
+
+    verify((bool)preg_match('/^HTTP\/1\.[01] 200\b/', $headers),
+        'Existing Mastodon session request failed.');
+
+    verify(!preg_match('/^Set-Cookie:/mi', $headers),
+        'Existing Mastodon session cookie was replaced.');
+
+    verify(file_get_contents($sessionFile) === $payload,
+        'Existing Mastodon OAuth session was modified.');
+
+    verify(count(glob($sessions . '/sess_*')) === 1,
+        'Existing session caused an unnecessary new session.');
+
+    verify(json_decode($body, true) === ['ok' => true, 'connected' => false],
+        'Pending OAuth session response changed.');
+
+} finally {
+    if (is_resource($server)) {
+        proc_terminate($server);
+        proc_close($server);
+    }
+
+    if (is_dir($httpRoot)) {
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator(
+                $httpRoot,
+                FilesystemIterator::SKIP_DOTS
+            ),
+            RecursiveIteratorIterator::CHILD_FIRST
+        );
+
+        foreach ($iterator as $item) {
+            $item->isDir()
+                ? rmdir($item->getPathname())
+                : unlink($item->getPathname());
+        }
+
+        rmdir($httpRoot);
+    }
+}
+
 echo $checks . " distribution PHP regression checks passed.\n";

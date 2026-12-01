@@ -36,7 +36,13 @@ function sendSecurityHeaders(): void
 }
 
 
-startSecureSession();
+// Do not create a session for anonymous visitors.
+$sessionCookie = $_COOKIE[fc_session_name()] ?? null;
+
+if (is_string($sessionCookie) && $sessionCookie !== '') {
+    startSecureSession();
+}
+
 sendSecurityHeaders();
 
 
