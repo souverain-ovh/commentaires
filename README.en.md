@@ -4,7 +4,7 @@
 
 [🇫🇷 Français](README.md) | 🇬🇧 English
 
-# Souverain.ovh Commentaires — 0.2.1
+# Souverain.ovh Commentaires — 0.2.2
 
 A Mastodon and Bluesky / ATProto commenting module for articles on static or traditional websites.
 

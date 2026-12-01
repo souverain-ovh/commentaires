@@ -6,6 +6,14 @@ import vm from "node:vm";
 import { webcrypto } from "node:crypto";
 
 const moduleDirectory = new URL("../", import.meta.url);
+
+const releaseVersion = JSON.parse(fs.readFileSync(
+    new URL("package.json", moduleDirectory), "utf8"
+)).version;
+const releaseVersionPattern = releaseVersion.replace(
+    /[.*+?^${}()|[\]\\]/g, "\\$&"
+);
+
 const source = fs.readFileSync(new URL("commentaires.js", moduleDirectory), "utf8");
 const stylesheet = fs.readFileSync(new URL("commentaires.css", moduleDirectory), "utf8");
 const html = fs.readFileSync(new URL("test.html", moduleDirectory), "utf8");
@@ -424,7 +432,7 @@ test("latest typography refinements and generic integration markup are included"
     const actualIds = [...example.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]).sort();
     assert.deepEqual(actualIds, expectedIds);
     assert.match(example, /<\/article>[\s\S]*<section id="discussion"[^>]+data-article-url="https:\/\/example.com\/mon-article\/"/);
-    assert.match(example, /config-public\.php" defer>[\s\S]*atproto-oauth\.js\?v=0\.2\.1" defer>[\s\S]*commentaires\.js\?v=0\.2\.1" defer>/);
+    assert.match(example, new RegExp(String.raw`config-public\.php" defer>[\s\S]*atproto-oauth\.js\?v=${releaseVersionPattern}" defer>[\s\S]*commentaires\.js\?v=${releaseVersionPattern}" defer>`));
     assert.ok(example.indexOf("commentaires.css?v=0.2.1") < example.indexOf("config-public.php"));
 });
 

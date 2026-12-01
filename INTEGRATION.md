@@ -19,10 +19,10 @@ La feuille `integration/article.css` met en forme cette page d’exemple uniquem
 1. Copiez les liens de ressources dans votre page, en remplaçant l’origine et le chemin par ceux de `config.php` :
 
    ```html
-   <link rel="stylesheet" href="https://example.com/_commentaires/commentaires.css?v=0.2.1">
+   <link rel="stylesheet" href="https://example.com/_commentaires/commentaires.css?v=0.2.2">
    <script src="https://example.com/_commentaires/config-public.php" defer></script>
-   <script src="https://example.com/_commentaires/atproto-oauth.js?v=0.2.1" defer></script>
-   <script src="https://example.com/_commentaires/commentaires.js?v=0.2.1" defer></script>
+   <script src="https://example.com/_commentaires/atproto-oauth.js?v=0.2.2" defer></script>
+   <script src="https://example.com/_commentaires/commentaires.js?v=0.2.2" defer></script>
    ```
 
 2. Copiez **toute la section** `id="discussion"` de l’exemple, avec ses sous-sections, champs et boutons, sous votre article. Conservez les identifiants internes. Un conteneur vide ne suffit pas : le JavaScript attend le DOM complet.
