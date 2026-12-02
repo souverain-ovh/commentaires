@@ -45,7 +45,7 @@ for (const name of [...packageNames].sort()) {
     dependencies.push({ name, version: info.version, license: info.license ?? "Voir notice" });
     notices.push("------------------------------------------------------------", `${name} ${info.version}`, `Licence déclarée : ${info.license ?? "voir texte"}`, "");
     for (const file of files) {
-        notices.push(`[${file}]`, (await readFile(path.join(directory, file), "utf8")).trimEnd(), "");
+        notices.push(`[${file}]`, (await readFile(path.join(directory, file), "utf8")).replace(/\r\n?/g, "\n").trimEnd(), "");
     }
 }
 

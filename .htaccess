@@ -15,6 +15,6 @@
 
 
 # Fichiers de configuration internes : exécutés par PHP mais non consultables.
-<FilesMatch "^(config|config\.example|lib|securite)\.php$">
+<FilesMatch "^(config|config\.example|lib|securite|discussion-index)\.php$">
     Require all denied
 </FilesMatch>

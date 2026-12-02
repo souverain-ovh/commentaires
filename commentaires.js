@@ -586,6 +586,7 @@ function buildMastodonComments(
     descendants
 ) {
 
+    descendants = descendants.filter(status => status?.id && status.visibility === "public");
     const byId =
         new Map(
             descendants
@@ -603,8 +604,7 @@ function buildMastodonComments(
         String(root?.id || "");
 
 
-    return descendants
-        .filter(Boolean)
+    return [...byId.values()]
         .map(
             status => ({
 
@@ -706,8 +706,8 @@ function renderUnifiedComments() {
     updateCommentCount();
 
     const warnings = [
-        state.mastodonError ? "Les commentaires Mastodon sont indisponibles pour le moment." : "",
-        state.blueskyError ? "Les commentaires Bluesky sont indisponibles pour le moment." : ""
+        state.mastodonError ? (state.mastodonError === "Recherche Mastodon incomplète." ? "Certains commentaires Mastodon peuvent être indisponibles." : "Les commentaires Mastodon sont indisponibles pour le moment.") : "",
+        state.blueskyError ? (state.blueskyError === "Recherche Bluesky incomplète." ? "Certains commentaires Bluesky peuvent être indisponibles." : "Les commentaires Bluesky sont indisponibles pour le moment.") : ""
     ].filter(Boolean).map(message =>
         `<p class="network-warning" role="status">${escapeHTML(message)}</p>`
     ).join("");
@@ -925,6 +925,8 @@ async function loadMastodon() {
             );
         }
 
+
+        if (data.partial) state.mastodonError = "Recherche Mastodon incomplète.";
 
         if (!data.found) {
 
@@ -1203,202 +1205,155 @@ function isBlueskyArticleRoot(item, expectedDID) {
         blueskyContainsArticle(item.post);
 }
 
-async function loadBluesky() {
+async function loadBlueskyLegacy() {
+    state.blueskyLoaded = false;
+    state.blueskyError = "";
+    state.blueskyRoot = null;
+    state.blueskyComments = [];
+    const roots = new Map();
+    const comments = new Map();
+    const seenCursors = new Set();
+    const deadline = Date.now() + 20000;
+    const maxThreads = 40;
+    let contexts = 0;
+    let partial = false;
 
-    state.blueskyLoaded =
-        false;
-
-    state.blueskyError =
-        "";
-
+    async function get(url) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) throw new Error("Délai de recherche dépassé.");
+        const response = await fetch(url, {
+            credentials: "omit", signal: AbortSignal.timeout(Math.min(remaining, 15000))
+        });
+        if (!response.ok) throw new Error(`Erreur Bluesky (${response.status})`);
+        return readJsonResponse(response);
+    }
 
     try {
-
         const expectedDID = await resolveBlueskyAuthor();
-
-        let cursor =
-            null;
-
-        let examined =
-            0;
-
-        let page =
-            0;
-
-        let root =
-            null;
-
-
-        while (
-            examined <
-                CONFIG.maxPostsToSearch
-            &&
-            !root
-        ) {
-
-            page++;
-
-
-            let url =
-
-                `${CONFIG.bluesky.api}` +
-
-                `/xrpc/app.bsky.feed.getAuthorFeed` +
-
-                `?actor=${encodeURIComponent(
-                    CONFIG.bluesky.handle
-                )}` +
-
-                `&limit=${CONFIG.bluesky.pageSize}` +
-
-                `&filter=posts_no_replies`;
-
-
-            if (cursor) {
-
-                url +=
-                    `&cursor=${encodeURIComponent(cursor)}`;
-            }
-
-
-            const response =
-                await fetch(url, { credentials: "omit", signal: AbortSignal.timeout(15000) });
-
-
-            if (!response.ok) {
-
-                throw new Error(
-                    `Erreur page ${page} (${response.status})`
-                );
-            }
-
-
-            const data =
-                await readJsonResponse(response);
-
-
-            if (!data.feed?.length) {
-                break;
-            }
-
-
-            for (
-                const item
-                of data.feed
-            ) {
-
+        let cursor = null;
+        let examined = 0;
+        let pages = 0;
+        while (examined < CONFIG.maxPostsToSearch && pages < 40) {
+            pages++;
+            const url = new URL(`${CONFIG.bluesky.api}/xrpc/app.bsky.feed.getAuthorFeed`);
+            url.searchParams.set("actor", CONFIG.bluesky.handle);
+            url.searchParams.set("limit", CONFIG.bluesky.pageSize);
+            url.searchParams.set("filter", "posts_no_replies");
+            if (cursor) url.searchParams.set("cursor", cursor);
+            const data = await get(url.href);
+            if (!Array.isArray(data.feed)) throw new Error("Fil Bluesky invalide.");
+            for (const item of data.feed) {
+                if (examined >= CONFIG.maxPostsToSearch) break;
                 examined++;
-
-
-                if (
-                    isBlueskyArticleRoot(
-                        item,
-                        expectedDID
-                    )
-                ) {
-
-                    root =
-                        item.post;
-
-                    break;
+                if (!isBlueskyArticleRoot(item, expectedDID)) continue;
+                const root = item.post;
+                if (typeof root.uri !== "string" || !root.uri || !root.cid || roots.has(root.uri)) continue;
+                roots.set(root.uri, root);
+                if (!state.blueskyRoot) state.blueskyRoot = root;
+                if (contexts >= maxThreads) { partial = true; continue; }
+                contexts++;
+                try {
+                    const threadData = await get(`${CONFIG.bluesky.api}/xrpc/app.bsky.feed.getPostThread?uri=${encodeURIComponent(root.uri)}&depth=20`);
+                    if (threadData.thread?.post?.uri !== root.uri) throw new Error("Discussion Bluesky inaccessible.");
+                    for (const comment of collectBlueskyComments(threadData.thread)) {
+                        const uri = comment.payload?.post?.uri;
+                        if (typeof uri === "string" && uri && !comments.has(uri)) {
+                            if (comments.size >= 5000) { partial = true; break; }
+                            comments.set(uri, comment);
+                        }
+                    }
+                } catch (error) {
+                    partial = true;
+                    console.error(error);
                 }
-
-
-                if (
-                    examined >=
-                    CONFIG.maxPostsToSearch
-                ) {
-                    break;
-                }
             }
-
-
-            if (root) {
-                break;
-            }
-
-
-            if (!data.cursor) {
-                break;
-            }
-
-
-            cursor =
-                data.cursor;
+            if (!data.cursor) break;
+            if (typeof data.cursor !== "string" || seenCursors.has(data.cursor)) { partial = true; break; }
+            seenCursors.add(data.cursor);
+            cursor = data.cursor;
         }
-
-
-        if (!root) {
-
-            state.blueskyRoot =
-                null;
-
-            state.blueskyComments =
-                [];
-
-            return;
-        }
-
-
-        state.blueskyRoot =
-            root;
-
-
-        const threadResponse =
-            await fetch(
-
-                `${CONFIG.bluesky.api}` +
-
-                `/xrpc/app.bsky.feed.getPostThread` +
-
-                `?uri=${encodeURIComponent(root.uri)}` +
-
-                `&depth=20`,
-                { credentials: "omit", signal: AbortSignal.timeout(15000) }
-            );
-
-
-        if (!threadResponse.ok) {
-
-            throw new Error(
-                `Thread inaccessible (${threadResponse.status})`
-            );
-        }
-
-
-        const threadData =
-            await readJsonResponse(threadResponse);
-
-
-        state.blueskyComments =
-            collectBlueskyComments(
-                threadData.thread
-            );
-
-
-    } catch(error) {
-
+        if (pages >= 40 || examined >= CONFIG.maxPostsToSearch) partial = true;
+    } catch (error) {
+        partial = true;
         console.error(error);
-
-        state.blueskyRoot =
-            null;
-
-        state.blueskyComments =
-            [];
-
-        state.blueskyError =
-            error.message ||
-            "Impossible de charger Bluesky.";
-
     } finally {
-
-        state.blueskyLoaded =
-            true;
-
+        state.blueskyComments = [...comments.values()];
+        if (partial) state.blueskyError = "Recherche Bluesky incomplète.";
+        state.blueskyLoaded = true;
         renderUnifiedComments();
     }
 }
 
+
+// Only publication references are indexed by PHP. Replies are fetched live from AppView.
+async function loadBluesky() {
+    state.blueskyLoaded = false;
+    state.blueskyError = "";
+    state.blueskyRoot = null;
+    state.blueskyComments = [];
+    let index;
+    try {
+        const response = await fetch(commentsEndpoint("atproto/index.php"), {
+            method: "POST", credentials: "same-origin", cache: "no-store",
+            headers: { "Content-Type": "application/json", "X-Federated-Comments-Request": "1" },
+            body: JSON.stringify({ article_url: CONFIG.articleURL }),
+            signal: AbortSignal.timeout(16000)
+        });
+        if ([404, 503].includes(response.status)) return loadBlueskyLegacy();
+        index = await readJsonResponse(response);
+        if (!response.ok || !index.ok || !Array.isArray(index.roots)) throw new Error("Index ATProto indisponible.");
+    } catch (error) {
+        console.error(error);
+        state.blueskyError = "Index ATProto indisponible.";
+        state.blueskyLoaded = true;
+        renderUnifiedComments();
+        return;
+    }
+    let partial = !!index.partial || index.roots.length > 40;
+    index.roots = index.roots.slice(0, 40);
+    const comments = new Map();
+    const deadline = Date.now() + 20000;
+    try {
+        // Bounded parallelism: preserve result order for the canonical reply target.
+        for (let start = 0; start < index.roots.length; start += 4) {
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) { partial = true; break; }
+            const results = await Promise.allSettled(index.roots.slice(start, start + 4).map(async uri => {
+                if (typeof index.author !== "string" || typeof uri !== "string" ||
+                    !uri.startsWith(`at://${index.author}/app.bsky.feed.post/`)) throw new Error("Référence ATProto invalide.");
+                const response = await fetch(`${CONFIG.bluesky.api}/xrpc/app.bsky.feed.getPostThread?uri=${encodeURIComponent(uri)}&depth=20`, {
+                    credentials: "omit", signal: AbortSignal.timeout(Math.min(remaining, 15000))
+                });
+                if ([401,403,404,410].includes(response.status)) return null;
+                if (!response.ok) throw new Error(`Erreur Bluesky (${response.status})`);
+                const data = await readJsonResponse(response);
+                const thread = data.thread;
+                // Deleted/blocked/edited roots are never displayed on the basis of stale references.
+                if (!thread?.post || thread.post.uri !== uri || !thread.post.cid ||
+                    !isBlueskyArticleRoot({post: thread.post}, index.author)) return null;
+                return thread;
+            }));
+            for (const result of results) {
+                if (result.status === "rejected") { partial = true; console.error(result.reason); continue; }
+                const thread = result.value;
+                if (!thread) continue;
+                state.blueskyRoot ??= thread.post;
+                for (const comment of collectBlueskyComments(thread)) {
+                    const uri = comment.payload?.post?.uri;
+                    if (typeof uri === "string" && uri && !comments.has(uri)) {
+                        if (comments.size >= 5000) { partial = true; break; }
+                        comments.set(uri, comment);
+                    }
+                }
+            }
+        }
+    } finally {
+        state.blueskyComments = [...comments.values()];
+        if (partial) state.blueskyError = "Recherche Bluesky incomplète.";
+        state.blueskyLoaded = true;
+        renderUnifiedComments();
+    }
+}
 
 /* ==========================================================
    BLUESKY : AFFICHAGE D'UN COMMENTAIRE

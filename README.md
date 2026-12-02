@@ -4,7 +4,7 @@
 
 🇫🇷 Français | [🇬🇧 English](README.en.md)
 
-# Souverain.ovh Commentaires — 0.2.3
+# Souverain.ovh Commentaires — 0.2.4
 
 Un module de commentaires Mastodon et Bluesky / ATProto pour les articles d’un site statique ou classique.
 
@@ -66,7 +66,7 @@ Les variables de thème `--font-text`, `--ink`, `--secondary`, `--rule`, `--side
 - Chaque réseau a besoin d’une publication racine publique, sur le compte configuré, contenant l’URL canonique de l’article. Le module ne crée pas ces publications.
 - Les articles doivent avoir des URL distinctes par leur chemin, par exemple `/mon-article/`. Les permaliens qui distinguent les articles par une requête comme `/?p=42` ne sont pas pris en charge. Les paramètres de suivi `utm_*`, `fbclid` et `gclid` sont ignorés.
 - Les fils sont indépendants. Leur affichage commun ne transforme pas une réponse Mastodon en réponse Bluesky, ni l’inverse.
-- La recherche parcourt l’historique à chaque chargement, sans index local ni cache de fils. La limite par défaut est de 1 000 publications originales ; les anciens articles peuvent ne pas être retrouvés et la recherche peut être lente.
+- Avec un dossier privé configuré, un index cumulatif associe les URL des articles à leurs publications originales publiques. Les réponses publiques des différents fils sont lues en direct, fusionnées et dédupliquées. Sans index, la recherche de secours reste limitée. Voir [INDEXATION.md](INDEXATION.md).
 - Les données disponibles dépendent des API, des limites de requêtes, de la fédération et de la visibilité des messages. Le fil affiché n’est pas une archive exhaustive garantie.
 - Les comptes privés, les serveurs accessibles uniquement sur un réseau local et une intégration entre plusieurs origines ne sont pas des configurations prises en charge.
 - Cette distribution a fait l’objet de vérifications locales de syntaxe, de présentation et de scénarios simulés, sans validation de bout en bout d’une connexion et d’une publication OAuth réelles. Elle ne vaut pas audit complet ni garantie de fonctionnement sur tout hébergement.
@@ -108,3 +108,18 @@ Ne copiez pas `node_modules` sur l’hébergement. Pour l’installation normale
 ## Licence
 
 Le code propre au projet est sous [licence ALF](LICENSE) : utilisation, copie, modification et redistribution permises sans autorisation préalable ni attribution obligatoire. Il est fourni sans garantie. Les dépendances tierces conservent leurs licences ; voir [LICENSE-NOTICE.md](LICENSE-NOTICE.md) et [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+### Vulnérabilité connue
+
+Le SDK officiel ATProto dépend actuellement de Zod 3.x,
+concerné par l'avis de sécurité
+[GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5).
+
+Cette vulnérabilité présente un risque de déni de service
+par épuisement de la mémoire. Son exploitabilité dans
+Commentaires n'est pas établie.
+
+Les dépendances actuelles sont conservées afin de préserver
+la compatibilité du SDK et de l'authentification OAuth.
+Une veille est assurée pour intégrer un correctif compatible
+dès sa disponibilité.

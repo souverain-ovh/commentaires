@@ -49,6 +49,11 @@ return [
      */
     'max_posts_to_search' => 1000,
 
+    /* Dossier privé dédié, hors racine web (chemin absolu). Vide :
+     * _commentaires-index-private au même niveau que la racine web.
+     * Créez-le avec les permissions 0700 pour activer l’index. */
+    'index_directory' => '',
+
     'mastodon' => [
 
         /*

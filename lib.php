@@ -268,7 +268,7 @@ function fc_user_agent(
 {
     return
         $component .
-        '/0.2.1 (+' .
+        '/0.2.4 (+' .
         fc_site_origin() .
         '/)';
 }

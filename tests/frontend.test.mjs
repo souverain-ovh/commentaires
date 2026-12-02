@@ -164,9 +164,20 @@ function fixture(options = {}) {
             if (String(target).includes("register.php")) return response({ ok: true, authorize_url: "https://mastodon.social/oauth/authorize" });
             if (String(target).includes("reply.php")) return response({ ok: true });
             if (String(target).includes("logout.php")) return response({ ok: true });
+            if (String(target).includes("atproto/index.php")) return options.index
+                ? response(options.index) : response({ ok: false, fallback: true }, 503);
             if (String(target).includes("getProfile")) return response({ did: ownerDID });
             if (String(target).includes("getAuthorFeed")) return response({ feed: options.feed ?? [] });
-            if (String(target).includes("getPostThread")) return response({ thread: { replies: [] } });
+            if (String(target).includes("getPostThread")) {
+                const uri = new URL(String(target)).searchParams.get("uri");
+                if (options.threads && Object.hasOwn(options.threads, uri)) {
+                    const value = options.threads[uri];
+                    if (value === null) return response({}, 503);
+                    return response({ thread: value });
+                }
+                const root = options.feed?.find(item => item.post.uri === uri)?.post;
+                return response({ thread: { post: root, replies: [] } });
+            }
             throw new Error(`Unexpected URL in offline test: ${target}`);
         }
     };
@@ -539,4 +550,32 @@ test("tracking parameters alone are removed for canonical URLs and social links"
     assert.equal(page.hooks.publicArticleURL(tracked), article);
     assert.equal(page.hooks.blueskyContainsArticle(post(tracked)), true);
     assert.equal(page.hooks.normaliseURL(article + "?utm_source=test&p=42"), article + "?p=42");
+});
+
+
+test("indexed ATProto roots are merged, deduplicated and validated live", async () => {
+    const r1 = post(article, { uri: "at://did:plc:author/app.bsky.feed.post/new" });
+    const r2 = post(article, { uri: "at://did:plc:author/app.bsky.feed.post/old" });
+    const edited = post(article + "other/", { uri: "at://did:plc:author/app.bsky.feed.post/edited" });
+    const reply = { post: post("Commentaire", { uri: "at://did:plc:author/app.bsky.feed.post/reply", record: { text: "Commentaire", createdAt: "2026-01-01" } }) };
+    const other = { post: post("Autre", { uri: "at://did:plc:author/app.bsky.feed.post/reply2", record: { text: "Autre", createdAt: "2026-01-02" } }) };
+    const page = fixture({ index: { ok: true, author: ownerDID, roots: [r1.uri, r2.uri, edited.uri], partial: false },
+        threads: { [r1.uri]: { post: r1, replies: [reply] }, [r2.uri]: { post: r2, replies: [reply, other] }, [edited.uri]: { post: edited, replies: [other] } } });
+    await page.settled();
+    assert.equal(page.hooks.state.blueskyRoot.uri, r1.uri);
+    assert.equal(page.hooks.state.blueskyComments.length, 2);
+    assert.equal(page.requests.filter(item => item.target.includes("getAuthorFeed")).length, 0);
+    assert.equal(page.hooks.state.blueskyError, "");
+});
+
+test("indexed ATProto keeps available replies after a thread failure", async () => {
+    const r1 = post(article, { uri: "at://did:plc:author/app.bsky.feed.post/new" });
+    const r2 = post(article, { uri: "at://did:plc:author/app.bsky.feed.post/old" });
+    const reply = { post: post("Commentaire", { uri: "at://did:plc:author/app.bsky.feed.post/reply", record: { text: "Commentaire", createdAt: "2026-01-01" } }) };
+    const page = fixture({ index: { ok: true, author: ownerDID, roots: [r1.uri, r2.uri], partial: false },
+        threads: { [r1.uri]: null, [r2.uri]: { post: r2, replies: [reply] } } });
+    await page.settled();
+    assert.equal(page.hooks.state.blueskyComments.length, 1);
+    assert.equal(page.hooks.state.blueskyRoot.uri, r2.uri);
+    assert.match(page.hooks.state.blueskyError, /incomplète/);
 });

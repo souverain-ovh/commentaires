@@ -4,7 +4,7 @@
 
 [🇫🇷 Français](README.md) | 🇬🇧 English
 
-# Souverain.ovh Commentaires — 0.2.3
+# Souverain.ovh Commentaires — 0.2.4
 
 A Mastodon and Bluesky / ATProto commenting module for articles on static or traditional websites.
 
@@ -66,7 +66,7 @@ The theme variables `--font-text`, `--ink`, `--secondary`, `--rule`, `--sidebar`
 - Each network requires a public root post, published by the configured account, containing the canonical URL of the article. The module does not create these posts.
 - Articles must have URLs distinguished by their path, for example `/my-article/`. Permalinks that distinguish articles through a query such as `/?p=42` are not supported. Tracking parameters such as `utm_*`, `fbclid`, and `gclid` are ignored.
 - The threads remain independent. Displaying them together does not turn a Mastodon reply into a Bluesky reply, or vice versa.
-- The module searches account history on every load, without a local index or thread cache. The default limit is 1,000 original posts; older articles may not be found, and searches may be slow.
+- With a private directory configured, a cumulative index maps article URLs to original public posts. Public replies from matching threads are fetched live, merged and deduplicated. Without an index, the fallback search remains bounded. See [INDEXATION.md](INDEXATION.md).
 - Available data depends on APIs, rate limits, federation, and message visibility. The displayed thread is not guaranteed to be an exhaustive archive.
 - Private accounts, servers accessible only on a local network, and integrations across multiple origins are not supported configurations.
 - This distribution has undergone local syntax, presentation, and simulated-scenario checks, but not an end-to-end validation of a real OAuth sign-in and publication flow. It is not a complete audit and does not guarantee operation on every hosting environment.
@@ -108,3 +108,17 @@ Do not copy `node_modules` to the hosting environment. For a normal installation
 ## License
 
 The project's own code is released under the [ALF license](LICENSE): use, copying, modification, and redistribution are permitted without prior authorization or mandatory attribution. It is provided without warranty. Third-party dependencies retain their own licenses; see [LICENSE-NOTICE.md](LICENSE-NOTICE.md) and [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+### Known vulnerability
+
+The official ATProto SDK currently depends on Zod 3.x,
+affected by security advisory
+[GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5).
+
+This vulnerability presents a denial-of-service risk through
+memory exhaustion. Its exploitability in Commentaires
+has not been established.
+
+Current dependencies are retained to preserve SDK and OAuth
+authentication compatibility. Security updates are monitored
+to integrate a compatible fix when available.

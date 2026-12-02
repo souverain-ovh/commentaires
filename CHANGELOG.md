@@ -1,5 +1,31 @@
 # Changelog / Journal des modifications
 
+## v0.2.4 — 2026-12-02
+
+### Français
+
+- Récupération des réponses à plusieurs publications associées au même article.
+- Fusion chronologique et suppression des doublons.
+- Indexation cumulative Mastodon et ATProto.
+- Optimisation des performances et conservation des références historiques.
+- Actualisation automatique sans cron ni base de données.
+- Modération locale des commentaires Mastodon.
+- Respect de la visibilité des publications.
+- Conservation des protections OAuth et du fonctionnement sans cookie de session en lecture anonyme.
+- Nouveaux tests de non-régression et documentation bilingue.
+
+### English
+
+- Retrieve replies from multiple posts associated with the same article.
+- Merge replies chronologically and remove duplicates.
+- Cumulative Mastodon and ATProto indexing.
+- Improved performance and preservation of historical references.
+- Automatic updates without cron or a database.
+- Local moderation of Mastodon comments.
+- Respect post visibility.
+- Preserve OAuth protections and session-cookie-free anonymous reading.
+- New regression tests and bilingual documentation.
+
 ## v0.2.3 — 2026-12-01
 
 ### Français
@@ -47,3 +73,32 @@ Special thanks to [@FanchTheSystem@framapiaf.org](https://framapiaf.org/@FanchTh
 Première publication publique du module.
 
 First public release of the module.
+
+### Vulnérabilité connue
+
+Le SDK officiel ATProto dépend actuellement de Zod 3.x,
+concerné par l'avis de sécurité
+[GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5).
+
+Cette vulnérabilité présente un risque de déni de service
+par épuisement de la mémoire. Son exploitabilité dans
+Commentaires n'est pas établie.
+
+Les dépendances actuelles sont conservées afin de préserver
+la compatibilité du SDK et de l'authentification OAuth.
+Une veille est assurée pour intégrer un correctif compatible
+dès sa disponibilité.
+
+### Known vulnerability
+
+The official ATProto SDK currently depends on Zod 3.x,
+affected by security advisory
+[GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5).
+
+This vulnerability presents a denial-of-service risk through
+memory exhaustion. Its exploitability in Commentaires
+has not been established.
+
+Current dependencies are retained to preserve SDK and OAuth
+authentication compatibility. Security updates are monitored
+to integrate a compatible fix when available.
